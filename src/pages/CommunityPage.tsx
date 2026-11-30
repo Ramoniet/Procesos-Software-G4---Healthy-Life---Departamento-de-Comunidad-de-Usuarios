@@ -36,6 +36,7 @@ export function CommunityPage() {
     createPost,
     comments,
     createComment,
+    deleteComment,
     acceptJoinRequest,
     rejectJoinRequest,
   } = useApp();
@@ -149,7 +150,10 @@ export function CommunityPage() {
             users={users}
             comments={comments}
             canComment={isMember}
+            currentUserId={currentUser.id}
+            isCommunityAdmin={isAdmin}
             onCreateComment={createComment}
+            onDeleteComment={deleteComment}
           />
         </div>
       ) : activeTab === 'members' ? (

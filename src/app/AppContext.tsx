@@ -50,6 +50,8 @@ interface AppContextValue {
   // HU-14 — Comentarios
   comments: Comment[];
   createComment: (postId: string, content: string) => void;
+  deleteComment: (commentId: string) => void;
+
   // HU-17 — Solicitudes de amistad entre miembros
   friendRequests: FriendRequest[];
   sendFriendRequest: (receiverId: string) => void;
@@ -261,6 +263,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     setComments((prev) => [...prev, newComment]);
   };
+
+  /**
+   * HU-15 — Elimina un comentario inapropiado.
+   * Permitido para el administrador de la comunidad (moderador) o el autor del comentario.
+   */
+  const deleteComment = (commentId: string) => {
+    const targetComment = comments.find((c) => c.id === commentId);
+    if (!targetComment) return;
+
+    const post = posts.find((p) => p.id === targetComment.postId);
+    if (!post) return;
+
+    const community = communities.find((c) => c.id === post.communityId);
+    if (!community) return;
+
+    const canDelete =
+      community.adminId === currentUser.id || targetComment.authorId === currentUser.id;
+    if (!canDelete) return;
+
+    setComments((prev) => prev.filter((c) => c.id !== commentId));
+  };
+
   /**
    * HU-17 — Enviar solicitud de amistad a otro miembro de la comunidad
    */
@@ -406,7 +430,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         communities, createCommunity, joinCommunity, leaveCommunity, deleteCommunity,
         joinRequests, requestJoin,
         posts, createPost,
-        comments, createComment,
+        comments, createComment, deleteComment,
         acceptJoinRequest,rejectJoinRequest,
         friendRequests, sendFriendRequest, cancelFriendRequest,
         acceptFriendRequest, rejectFriendRequest,
