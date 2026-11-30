@@ -6,8 +6,9 @@ interface UserProfileProps {
 }
 
 export function UserProfile({ className = '', reverse = false }: UserProfileProps) {
-  const { currentUser } = useApp();
+  const { currentUser, getUserMedals } = useApp();
   const initials = currentUser.name.split(' ').map((n) => n[0]).join('');
+  const medals = getUserMedals(currentUser.id);
 
   return (
     <div className={`flex items-center gap-3 ${className}`}>
@@ -22,6 +23,14 @@ export function UserProfile({ className = '', reverse = false }: UserProfileProp
           {currentUser.role === 'admin' && (
             <span className="text-xs font-semibold bg-primary/15 text-primary rounded-full px-2 py-0.5">
               Admin
+            </span>
+          )}
+          {medals.length > 0 && (
+            <span
+              className="text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300 rounded-full px-2 py-0.5"
+              title={`${medals.length} medallas ganadas`}
+            >
+              🏅 {medals.length}
             </span>
           )}
         </div>
