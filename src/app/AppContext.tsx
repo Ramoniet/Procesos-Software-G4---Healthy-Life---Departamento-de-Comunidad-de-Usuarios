@@ -116,6 +116,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       members: 1,
       adminId: currentUser.id,
       memberIds: [currentUser.id],
+      bannedUserIds: [],
       createdAt: new Date().toISOString(),
     };
 
@@ -161,10 +162,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       prev.map((c) => {
         if (c.id !== communityId) return c;
         return {
-          ...c,
-          members: Math.max(0, c.members - 1),
-          memberIds: c.memberIds.filter((id) => id !== userId),
-        };
+           ...c,
+           members: Math.max(0, c.members - 1),
+           memberIds: c.memberIds.filter((id) => id !== userId),
+           bannedUserIds: c.bannedUserIds.includes(userId)
+            ? c.bannedUserIds
+           : [...c.bannedUserIds, userId],
+         };
       }),
     );
   };
@@ -175,6 +179,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const requestJoin = (communityId: string) => {
     const community = communities.find((c) => c.id === communityId);
     if (!community) return;
+
+    if (community.bannedUserIds.includes(currentUser.id)) return;
 
     if (community.memberIds.includes(currentUser.id)) return;
 
@@ -203,6 +209,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     
     // Prueba : la communidad existe y estamos el admin
     if (!targetCommunity || targetCommunity.adminId !== currentUser.id) return;
+
+    if (targetCommunity.bannedUserIds.includes(userId)) return;
 
     setCommunities((prev) =>
       prev.map((c) => {
