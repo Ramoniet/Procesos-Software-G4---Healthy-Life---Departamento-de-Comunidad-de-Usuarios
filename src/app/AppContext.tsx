@@ -590,7 +590,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         challenges, challengeParticipations, trainings, createChallenge, joinChallenge, syncTraining, registerTraining,
         communities, createCommunity, joinCommunity, leaveCommunity, deleteCommunity, removeMember,
         personalBestRecords, awardedMedals, medalConfig, assignNewMedal, getUserMedals, getUserPersonalBests,
-        communities, createCommunity, joinCommunity, leaveCommunity, deleteCommunity,
         joinRequests, requestJoin,
         posts, createPost,
         comments, createComment,
