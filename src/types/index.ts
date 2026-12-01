@@ -62,6 +62,55 @@ export interface FriendRequest {
 // HU-07: Retos colectivos y entrenamientos (mock de integración)
 export type ActivityType = 'running' | 'cycling' | 'walking' | 'strength';
 
+// HU-09 — Medallas virtuales por marca personal
+export interface Medal {
+  id: string;
+  name: string;
+  description: string;
+  icon?: string;
+  threshold?: number;
+  earnedAt?: string;
+}
+
+export interface PersonalBestRecord {
+  id?: string;
+  userId: string;
+  activityType: ActivityType;
+  bestDurationMinutes: number;
+  achievedAt: string;
+  trainingId?: string;
+}
+
+export interface AwardedMedal {
+  id?: string;
+  userId: string;
+  medalId: string;
+  trainingId: string;
+  earnedAt?: string;
+  activityType?: ActivityType;
+  durationMinutes?: number;
+}
+
+export interface MedalRecord {
+  userId: string;
+  medals: Medal[];
+}
+
+export interface TrainingHistory {
+  userId: string;
+  activityType: ActivityType;
+  durations: number[];
+}
+
+export interface MedalConfig {
+  [key: string]: {
+    name: string;
+    description: string;
+    icon?: string;
+    threshold?: number;
+  };
+}
+
 export interface Challenge {
   id: string;
   communityId: string;

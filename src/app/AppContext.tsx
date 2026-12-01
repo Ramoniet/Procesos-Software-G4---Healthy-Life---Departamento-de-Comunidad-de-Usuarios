@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import type { User, Community, CommunityTopic, JoinRequest, Post, FriendRequest, Challenge, ChallengeParticipation, Training, NewTraining, NewChallenge, Comment} from '../types/index.ts';
+import type { User, Community, CommunityTopic, JoinRequest, Post, FriendRequest, Challenge, ChallengeParticipation, Training, NewTraining, NewChallenge, Comment, ActivityType, MedalConfig, PersonalBestRecord, AwardedMedal } from '../types/index.ts';
 import initialUsers from '../data/users.json';
 import initialCommunities from '../data/communities.json';
 import initialPosts from '../data/posts.json';
@@ -21,6 +21,14 @@ interface AppContextValue {
   createChallenge: (communityId: string, details: NewChallenge) => boolean;
   syncTraining: (training: Training) => void;
   registerTraining: (training: NewTraining) => void;
+
+  // HU-09 — Medallas virtuales por marca personal
+  personalBestRecords: PersonalBestRecord[];
+  awardedMedals: AwardedMedal[];
+  medalConfig: MedalConfig;
+  assignNewMedal: (userId: string, activityType: ActivityType, trainingId: string) => void;
+  getUserMedals: (userId: string) => AwardedMedal[];
+  getUserPersonalBests: (userId: string) => PersonalBestRecord[];
 
   // Usuarios
   users: User[];
@@ -67,6 +75,25 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 // ── Provider ───────────────────────────────────────────────────────────────
 
+// HU-09 — Medallas virtuales por marca personal (datos iniciales basados en entrenamientos históricos)
+const initialPersonalBests: PersonalBestRecord[] = [
+  { id: 'pb-init-1', userId: 'u2', activityType: 'running', bestDurationMinutes: 40, achievedAt: '2026-10-12T08:00:00Z', trainingId: 'a1' },
+  { id: 'pb-init-2', userId: 'u2', activityType: 'walking', bestDurationMinutes: 30, achievedAt: '2026-10-14T09:30:00Z', trainingId: 'a2' },
+  { id: 'pb-init-3', userId: 'u3', activityType: 'cycling', bestDurationMinutes: 45, achievedAt: '2026-10-18T10:00:00Z', trainingId: 'a3' },
+];
+
+const initialAwardedMedals: AwardedMedal[] = [
+  { id: 'award-init-1', userId: 'u2', medalId: 'first-best', trainingId: 'a1', earnedAt: '2026-10-12T08:00:00Z', activityType: 'running', durationMinutes: 40 },
+  { id: 'award-init-2', userId: 'u2', medalId: 'first-best', trainingId: 'a2', earnedAt: '2026-10-14T09:30:00Z', activityType: 'walking', durationMinutes: 30 },
+  { id: 'award-init-3', userId: 'u3', medalId: 'first-best', trainingId: 'a3', earnedAt: '2026-10-18T10:00:00Z', activityType: 'cycling', durationMinutes: 45 },
+];
+
+const DEFAULT_MEDAL_CONFIG: MedalConfig = {
+  'first-best': { name: 'Primera Marca', description: 'Tu primera marca personal desbloqueada', icon: '🥇', threshold: 1 },
+  'new-best': { name: 'Nueva Marca', description: 'Superar tu propia marca personal histórica anterior', icon: '⚡', threshold: 1 },
+  'multi-best': { name: 'Multi-Mejor', description: 'Lograr 3 o más marcas personales en una actividad', icon: '🏆', threshold: 3 },
+};
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [users, setUsers] = useState<User[]>(initialUsers as User[]);
   const [communities, setCommunities] = useState<Community[]>(
@@ -89,6 +116,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [trainings, setTrainings] = usePersistentState<Training[]>(
     'healthy-life:hu07:trainings:v1', initialTrainings as Training[],
   );
+
+  // HU-09 — Medallas virtuales por marca personal (persistencia simulada en base de datos local)
+  const [personalBestRecords, setPersonalBestRecords] = usePersistentState<PersonalBestRecord[]>(
+    'healthy-life:hu09:personal-bests:v1', initialPersonalBests,
+  );
+  const [awardedMedals, setAwardedMedals] = usePersistentState<AwardedMedal[]>(
+    'healthy-life:hu09:awarded-medals:v1', initialAwardedMedals,
+  );
+  const [medalConfig] = useState<MedalConfig>(DEFAULT_MEDAL_CONFIG);
 
   //HU14 
   const [comments, setComments] = useState<Comment[]>([]);
@@ -370,9 +406,103 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!Number.isFinite(Date.parse(training.activityDate))) return;
     if (!Number.isFinite(training.durationMinutes) || training.durationMinutes <= 0) return;
 
+    let isDuplicate = false;
     setTrainings((prev) => {
-      if (prev.some((activity) => activity.id === training.id)) return prev;
+      if (prev.some((activity) => activity.id === training.id)) {
+        isDuplicate = true;
+        return prev;
+      }
       return [...prev, training];
+    });
+    if (isDuplicate) return;
+
+    // HU-09 — Verificar si este entrenamiento es una nueva marca personal
+    const activityType = training.activityType;
+    const duration = training.durationMinutes;
+    const userId = training.userId;
+
+    setPersonalBestRecords((prevRecords) => {
+      if (prevRecords.some((r) => r.trainingId === training.id)) return prevRecords;
+
+      // Obtener todos los récords históricos de este usuario y actividad
+      const userRecordsForActivity = prevRecords.filter(
+        (r) => r.userId === userId && r.activityType === activityType,
+      );
+
+      // Encontrar la marca personal histórica almacenada más alta
+      const previousBestRecord = userRecordsForActivity.reduce<PersonalBestRecord | null>(
+        (best, curr) => (!best || curr.bestDurationMinutes > best.bestDurationMinutes ? curr : best),
+        null,
+      );
+
+      if (!previousBestRecord) {
+        // Primera marca para este usuario y actividad
+        const newRecord: PersonalBestRecord = {
+          id: `pb-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          userId,
+          activityType,
+          bestDurationMinutes: duration,
+          achievedAt: training.activityDate,
+          trainingId: training.id,
+        };
+
+        const newAwardedMedal: AwardedMedal = {
+          id: `award-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          userId,
+          medalId: 'first-best',
+          trainingId: training.id,
+          earnedAt: training.activityDate,
+          activityType,
+          durationMinutes: duration,
+        };
+
+        setAwardedMedals((prevMedals) => {
+          if (prevMedals.some((m) => m.trainingId === training.id && m.medalId === 'first-best')) return prevMedals;
+          return [...prevMedals, newAwardedMedal];
+        });
+
+        return [...prevRecords, newRecord];
+      }
+
+      // Si los registros superan la marca personal histórica almacenada
+      if (duration > previousBestRecord.bestDurationMinutes) {
+        const newRecord: PersonalBestRecord = {
+          id: `pb-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          userId,
+          activityType,
+          bestDurationMinutes: duration,
+          achievedAt: training.activityDate,
+          trainingId: training.id,
+        };
+
+        const totalRecordsCount = userRecordsForActivity.length + 1;
+        const threshold = medalConfig['multi-best']?.threshold ?? 3;
+
+        setAwardedMedals((prevMedals) => {
+          const hasMultiBest = prevMedals.some(
+            (m) => m.userId === userId && m.activityType === activityType && m.medalId === 'multi-best',
+          );
+          const medalType = totalRecordsCount >= threshold && !hasMultiBest ? 'multi-best' : 'new-best';
+
+          if (prevMedals.some((m) => m.trainingId === training.id && m.medalId === medalType)) return prevMedals;
+
+          const newAwardedMedal: AwardedMedal = {
+            id: `award-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            userId,
+            medalId: medalType,
+            trainingId: training.id,
+            earnedAt: training.activityDate,
+            activityType,
+            durationMinutes: duration,
+          };
+          return [...prevMedals, newAwardedMedal];
+        });
+
+        return [...prevRecords, newRecord];
+      }
+
+      // Si no supera la marca personal histórica almacenada, no se modifica
+      return prevRecords;
     });
   };
 
@@ -384,6 +514,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ...training,
     });
   };
+
+  /** HU-09 — Asigna una medalla cuando se alcanza una nueva marca personal de forma directa */
+  const assignNewMedal = (userId: string, activityType: ActivityType, trainingId: string) => {
+    const alreadyAwarded = awardedMedals.some(
+      (a) => a.userId === userId && a.trainingId === trainingId,
+    );
+    if (alreadyAwarded) return;
+
+    const userRecords = personalBestRecords.filter(
+      (r) => r.userId === userId && r.activityType === activityType,
+    );
+    const medalType = userRecords.length === 0 ? 'first-best' : 'new-best';
+    const training = trainings.find((t) => t.id === trainingId);
+
+    const newAwardedMedal: AwardedMedal = {
+      id: `award-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      userId,
+      medalId: medalType,
+      trainingId,
+      earnedAt: training?.activityDate ?? new Date().toISOString(),
+      activityType,
+      durationMinutes: training?.durationMinutes,
+    };
+    setAwardedMedals((prev) => [...prev, newAwardedMedal]);
+  };
+
+  /** HU-09 — Métodos auxiliares para consultar medallas y marcas de un usuario */
+  const getUserMedals = (userId: string) => awardedMedals.filter((m) => m.userId === userId);
+  const getUserPersonalBests = (userId: string) => personalBestRecords.filter((r) => r.userId === userId);
 
   /**
    * HU-20 — Aceptar una solicitud de amistad recibida.
@@ -430,6 +589,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         users, currentUser, switchUser,
         challenges, challengeParticipations, trainings, createChallenge, joinChallenge, syncTraining, registerTraining,
         communities, createCommunity, joinCommunity, leaveCommunity, deleteCommunity, removeMember,
+        personalBestRecords, awardedMedals, medalConfig, assignNewMedal, getUserMedals, getUserPersonalBests,
+        communities, createCommunity, joinCommunity, leaveCommunity, deleteCommunity,
         joinRequests, requestJoin,
         posts, createPost,
         comments, createComment,
