@@ -1,5 +1,9 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import type { User, Community, CommunityTopic, JoinRequest, Post, FriendRequest, Challenge, ChallengeParticipation, Training, NewTraining, NewChallenge, Comment, ActivityType, MedalConfig, PersonalBestRecord, AwardedMedal } from '../types/index.ts';
+import type {
+  User, Community, CommunityTopic, JoinRequest, Post, FriendRequest, Challenge, ChallengeParticipation,
+  Training, NewTraining, NewChallenge, Comment, ActivityType, MedalConfig, PersonalBestRecord,
+  AwardedMedal, MedalAwardNotification,
+} from '../types/index.ts';
 import initialUsers from '../data/users.json';
 import initialCommunities from '../data/communities.json';
 import initialPosts from '../data/posts.json';
@@ -8,7 +12,8 @@ import initialParticipations from '../data/challengeParticipations.json';
 import initialTrainings from '../data/trainings.json';
 import { getCountedTrainings } from '../utils/challengeProgress.ts';
 import { isFutureChallengeDeadline } from '../utils/challengeDeadline.ts';
-import { usePersistentState } from '../hooks/usePersistentState.ts';
+import { readStoredState, usePersistentState } from '../hooks/usePersistentState.ts';
+import { assignTrainingMedal, recordSyncedTraining, type TrainingProgress } from './trainingProgress.ts';
 
 // ── Tipos del contexto ──────────────────────────────────────────────────────
 
@@ -29,6 +34,9 @@ interface AppContextValue {
   assignNewMedal: (userId: string, activityType: ActivityType, trainingId: string) => void;
   getUserMedals: (userId: string) => AwardedMedal[];
   getUserPersonalBests: (userId: string) => PersonalBestRecord[];
+
+  // HU-11 — Avisos de medallas del usuario activo.
+  medalNotifications: readonly MedalAwardNotification[];
 
   // Usuarios
   users: User[];
@@ -113,17 +121,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [challengeParticipations, setChallengeParticipations] = usePersistentState<ChallengeParticipation[]>(
     'healthy-life:hu07:participations:v1', initialParticipations as ChallengeParticipation[],
   );
-  const [trainings, setTrainings] = usePersistentState<Training[]>(
-    'healthy-life:hu07:trainings:v1', initialTrainings as Training[],
-  );
 
-  // HU-09 — Medallas virtuales por marca personal (persistencia simulada en base de datos local)
-  const [personalBestRecords, setPersonalBestRecords] = usePersistentState<PersonalBestRecord[]>(
-    'healthy-life:hu09:personal-bests:v1', initialPersonalBests,
+  // HU-07, HU-09 y HU-11 guardan el resultado del entrenamiento en una sola escritura.
+  const [trainingProgress, setTrainingProgress] = usePersistentState<TrainingProgress>(
+    'healthy-life:training-progress:v1',
+    () => ({
+      trainings: readStoredState<Training[]>('healthy-life:hu07:trainings:v1') ?? (initialTrainings as Training[]),
+      personalBestRecords: readStoredState<PersonalBestRecord[]>('healthy-life:hu09:personal-bests:v1') ?? initialPersonalBests,
+      awardedMedals: readStoredState<AwardedMedal[]>('healthy-life:hu09:awarded-medals:v1') ?? initialAwardedMedals,
+      medalNotifications: [],
+    }),
   );
-  const [awardedMedals, setAwardedMedals] = usePersistentState<AwardedMedal[]>(
-    'healthy-life:hu09:awarded-medals:v1', initialAwardedMedals,
-  );
+  const { trainings, personalBestRecords, awardedMedals } = trainingProgress;
   const [medalConfig] = useState<MedalConfig>(DEFAULT_MEDAL_CONFIG);
 
   //HU14 
@@ -132,6 +141,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // El usuario "logueado" — empieza siendo el primero del JSON
   const [currentUserId, setCurrentUserId] = useState<string>(initialUsers[0].id);
   const currentUser = users.find((u) => u.id === currentUserId)!;
+  const medalNotifications = trainingProgress.medalNotifications.filter((notification) => notification.userId === currentUser.id);
 
   /** Cambia el usuario activo (solo para pruebas) */
   const switchUser = (userId: string) => {
@@ -406,104 +416,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!Number.isFinite(Date.parse(training.activityDate))) return;
     if (!Number.isFinite(training.durationMinutes) || training.durationMinutes <= 0) return;
 
-    let isDuplicate = false;
-    setTrainings((prev) => {
-      if (prev.some((activity) => activity.id === training.id)) {
-        isDuplicate = true;
-        return prev;
-      }
-      return [...prev, training];
-    });
-    if (isDuplicate) return;
-
-    // HU-09 — Verificar si este entrenamiento es una nueva marca personal
-    const activityType = training.activityType;
-    const duration = training.durationMinutes;
-    const userId = training.userId;
-
-    setPersonalBestRecords((prevRecords) => {
-      if (prevRecords.some((r) => r.trainingId === training.id)) return prevRecords;
-
-      // Obtener todos los récords históricos de este usuario y actividad
-      const userRecordsForActivity = prevRecords.filter(
-        (r) => r.userId === userId && r.activityType === activityType,
-      );
-
-      // Encontrar la marca personal histórica almacenada más alta
-      const previousBestRecord = userRecordsForActivity.reduce<PersonalBestRecord | null>(
-        (best, curr) => (!best || curr.bestDurationMinutes > best.bestDurationMinutes ? curr : best),
-        null,
-      );
-
-      if (!previousBestRecord) {
-        // Primera marca para este usuario y actividad
-        const newRecord: PersonalBestRecord = {
-          id: `pb-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          userId,
-          activityType,
-          bestDurationMinutes: duration,
-          achievedAt: training.activityDate,
-          trainingId: training.id,
-        };
-
-        const newAwardedMedal: AwardedMedal = {
-          id: `award-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          userId,
-          medalId: 'first-best',
-          trainingId: training.id,
-          earnedAt: training.activityDate,
-          activityType,
-          durationMinutes: duration,
-        };
-
-        setAwardedMedals((prevMedals) => {
-          if (prevMedals.some((m) => m.trainingId === training.id && m.medalId === 'first-best')) return prevMedals;
-          return [...prevMedals, newAwardedMedal];
-        });
-
-        return [...prevRecords, newRecord];
-      }
-
-      // Si los registros superan la marca personal histórica almacenada
-      if (duration > previousBestRecord.bestDurationMinutes) {
-        const newRecord: PersonalBestRecord = {
-          id: `pb-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          userId,
-          activityType,
-          bestDurationMinutes: duration,
-          achievedAt: training.activityDate,
-          trainingId: training.id,
-        };
-
-        const totalRecordsCount = userRecordsForActivity.length + 1;
-        const threshold = medalConfig['multi-best']?.threshold ?? 3;
-
-        setAwardedMedals((prevMedals) => {
-          const hasMultiBest = prevMedals.some(
-            (m) => m.userId === userId && m.activityType === activityType && m.medalId === 'multi-best',
-          );
-          const medalType = totalRecordsCount >= threshold && !hasMultiBest ? 'multi-best' : 'new-best';
-
-          if (prevMedals.some((m) => m.trainingId === training.id && m.medalId === medalType)) return prevMedals;
-
-          const newAwardedMedal: AwardedMedal = {
-            id: `award-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            userId,
-            medalId: medalType,
-            trainingId: training.id,
-            earnedAt: training.activityDate,
-            activityType,
-            durationMinutes: duration,
-          };
-          return [...prevMedals, newAwardedMedal];
-        });
-
-        return [...prevRecords, newRecord];
-      }
-
-      // Si no supera la marca personal histórica almacenada, no se modifica
-      return prevRecords;
-    });
+    const createdAt = new Date().toISOString();
+    const multiBestThreshold = medalConfig['multi-best']?.threshold ?? 3;
+    setTrainingProgress((prev) => recordSyncedTraining(prev, training, multiBestThreshold, createdAt));
   };
 
   /** Simulador local; el módulo de Rutinas llamará a syncTraining con su propio ID. */
@@ -517,27 +432,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   /** HU-09 — Asigna una medalla cuando se alcanza una nueva marca personal de forma directa */
   const assignNewMedal = (userId: string, activityType: ActivityType, trainingId: string) => {
-    const alreadyAwarded = awardedMedals.some(
-      (a) => a.userId === userId && a.trainingId === trainingId,
-    );
-    if (alreadyAwarded) return;
+    if (!trainingId.trim() || !users.some((user) => user.id === userId)) return;
 
-    const userRecords = personalBestRecords.filter(
-      (r) => r.userId === userId && r.activityType === activityType,
-    );
-    const medalType = userRecords.length === 0 ? 'first-best' : 'new-best';
-    const training = trainings.find((t) => t.id === trainingId);
-
-    const newAwardedMedal: AwardedMedal = {
-      id: `award-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      userId,
-      medalId: medalType,
-      trainingId,
-      earnedAt: training?.activityDate ?? new Date().toISOString(),
-      activityType,
-      durationMinutes: training?.durationMinutes,
-    };
-    setAwardedMedals((prev) => [...prev, newAwardedMedal]);
+    const createdAt = new Date().toISOString();
+    setTrainingProgress((prev) => assignTrainingMedal(prev, userId, activityType, trainingId, createdAt));
   };
 
   /** HU-09 — Métodos auxiliares para consultar medallas y marcas de un usuario */
@@ -590,6 +488,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         challenges, challengeParticipations, trainings, createChallenge, joinChallenge, syncTraining, registerTraining,
         communities, createCommunity, joinCommunity, leaveCommunity, deleteCommunity, removeMember,
         personalBestRecords, awardedMedals, medalConfig, assignNewMedal, getUserMedals, getUserPersonalBests,
+        medalNotifications,
         joinRequests, requestJoin,
         posts, createPost,
         comments, createComment,

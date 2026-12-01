@@ -91,6 +91,14 @@ export interface AwardedMedal {
   durationMinutes?: number;
 }
 
+// HU-11 — `medalId` referencia el catálogo `medalConfig` de HU-09.
+export interface MedalAwardNotification {
+  id: string;
+  userId: string;
+  medalId: string;
+  createdAt: string; // ISO 8601, momento en que se genera el aviso
+}
+
 export interface MedalRecord {
   userId: string;
   medals: Medal[];
