@@ -3,15 +3,15 @@ import type { User } from '../types/index.ts';
 interface KickMemberModalProps {
     member: User;
     communityName: string;
+    onConfirm: () => void;
     onCancel: () => void;
-    onConfirm?: () => void;
 }
 
 export function KickMemberModal({
     member,
     communityName,
-    onCancel,
     onConfirm,
+    onCancel,
 }: KickMemberModalProps) {
     return (
         <div
@@ -58,12 +58,6 @@ export function KickMemberModal({
                     de poder participar en la comunidad.
                 </p>
 
-                {!onConfirm && (
-                    <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                        Vista previa de interfaz (CHLS-96). La acción de expulsión se habilitará en CHLS-97.
-                    </p>
-                )}
-
                 <div className="flex justify-end gap-3 mt-2">
                     <button
                         type="button"
@@ -75,9 +69,7 @@ export function KickMemberModal({
                     <button
                         type="button"
                         onClick={onConfirm}
-                        disabled={!onConfirm}
-                        title={!onConfirm ? 'Se implementará en CHLS-97' : 'Confirmar expulsión del miembro'}
-                        className="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 active:scale-95 rounded-lg transition-all cursor-pointer shadow-sm shadow-red-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
+                        className="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 active:scale-95 rounded-lg transition-all cursor-pointer shadow-sm shadow-red-200"
                     >
                         Sí, expulsar
                     </button>

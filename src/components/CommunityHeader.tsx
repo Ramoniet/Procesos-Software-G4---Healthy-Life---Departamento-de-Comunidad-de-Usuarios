@@ -6,6 +6,7 @@ interface CommunityHeaderProps {
   community: Community;
   isAdmin: boolean;
   isMember: boolean;
+  isBanned: boolean;
   adminUser?: User;
   hasJoinRequest: boolean;
   activeTab: CommunityTab;
@@ -19,6 +20,7 @@ export function CommunityHeader({
   community,
   isAdmin,
   isMember,
+  isBanned,
   adminUser,
   hasJoinRequest,
   activeTab,
@@ -151,30 +153,38 @@ export function CommunityHeader({
           </button>
         ) : (
           /* Vista: No miembro */
-          hasJoinRequest ? (
-            /* HU-03 — Solicitud ya registrada: estado pendiente */
-            <button
-              disabled
-              title="Tu solicitud de unión está pendiente de aprobación por el administrador"
-              className="flex items-center gap-2 px-5 py-2 text-sm font-semibold text-amber-700 border-2 border-amber-200 bg-amber-50 rounded-xl opacity-80 cursor-not-allowed"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-              Solicitud enviada
-            </button>
-          ) : (
-            /* HU-03 — Enviar solicitud de unión */
-            <button
-              onClick={onJoin}
-              className="flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-primary hover:bg-primary/85 active:scale-95 rounded-xl transition-all cursor-pointer shadow-sm shadow-primary/30"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
-              </svg>
-              Solicitar unirse
-            </button>
-          )
+            isBanned ? (
+
+              <div className="flex items-center gap-2 px-5 py-2 text-sm font-semibold text-red-700 border-2 border-red-200 bg-red-50 rounded-xl">
+                Has sido expulsado de esta comunidad. No puedes volver a solicitar el acceso.
+              </div>
+
+            ) : hasJoinRequest ? (
+
+              <button
+                disabled
+                title="Tu solicitud de unión está pendiente de aprobación por el administrador"
+                className="flex items-center gap-2 px-5 py-2 text-sm font-semibold text-amber-700 border-2 border-amber-200 bg-amber-50 rounded-xl opacity-80 cursor-not-allowed"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+                Solicitud enviada
+              </button>
+
+            ) : (
+
+              <button
+                onClick={onJoin}
+                className="flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-primary hover:bg-primary/85 active:scale-95 rounded-xl transition-all cursor-pointer shadow-sm shadow-primary/30"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+                </svg>
+                Solicitar unirse
+              </button>
+
+            )
         )}
       </div>
     </div>

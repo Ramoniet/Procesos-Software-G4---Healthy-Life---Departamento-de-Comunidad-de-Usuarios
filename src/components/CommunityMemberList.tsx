@@ -16,13 +16,22 @@ export function CommunityMemberList({ community, users }: CommunityMemberListPro
     friendRequests,
     sendFriendRequest,
     cancelFriendRequest,
+    removeMember,
   } = useApp();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState<MemberRoleFilter>('all');
   const [memberToKick, setMemberToKick] = useState<User | null>(null);
+  const [kickedFeedback, setKickedFeedback] = useState<string | null>(null);
 
   const isAdmin = community.adminId === currentUser.id;
+
+  const handleConfirmKick = () => {
+    if (!memberToKick) return;
+    removeMember(community.id, memberToKick.id);
+    setKickedFeedback(`${memberToKick.name} ha sido expulsado de la comunidad y ya no puede participar en ella.`);
+    setMemberToKick(null);
+  };
 
   // Obtenemos los usuarios que pertenecen a la comunidad según memberIds
   const members = community.memberIds
@@ -55,7 +64,36 @@ export function CommunityMemberList({ community, users }: CommunityMemberListPro
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Panel superior de gestión exclusivo para el administrador (HU-16 / CHLS-96) */}
+      {/* Banner de confirmación tras expulsar a un miembro */}
+      {kickedFeedback && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 bg-green-50 border border-green-200 text-green-800 rounded-xl px-4 py-3 text-sm"
+        >
+          <div className="flex items-center gap-2">
+            <svg
+              className="w-4 h-4 text-green-600 shrink-0"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+            <span>{kickedFeedback}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setKickedFeedback(null)}
+            aria-label="Cerrar aviso"
+            className="text-green-700 hover:text-green-900 font-bold px-1.5 cursor-pointer"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {/* Panel superior de gestión exclusivo para el administrador (HU-16) */}
       {isAdmin && (
         <div className="bg-gradient-to-r from-secondary to-secondary/95 text-white rounded-2xl p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
@@ -184,17 +222,14 @@ export function CommunityMemberList({ community, users }: CommunityMemberListPro
               .map((n) => n[0])
               .join('');
 
-            // Solicitud enviada por el usuario actual a este miembro
             const sentRequest = friendRequests.find(
               (r) => r.senderId === currentUser.id && r.receiverId === member.id,
             );
 
-            // Solicitud recibida del miembro hacia el usuario actual
             const receivedRequest = friendRequests.find(
               (r) => r.senderId === member.id && r.receiverId === currentUser.id,
             );
 
-            // HU-20 — Amistad confirmada entre el usuario actual y este miembro
             const areFriends =
               currentUser.friendIds.includes(member.id) &&
               member.friendIds.includes(currentUser.id);
@@ -334,7 +369,7 @@ export function CommunityMemberList({ community, users }: CommunityMemberListPro
                   </div>
                 </div>
 
-                {/* Barra de controles de administración (solo visible para el admin en miembros no admin) */}
+                {/* Barra de controles de administración */}
                 {isAdmin && !isCommunityAdmin && !isCurrentUser && (
                   <div className="pt-2.5 border-t border-gray-100 flex items-center justify-between gap-2">
                     <span className="text-[11px] text-gray-400">
@@ -380,6 +415,7 @@ export function CommunityMemberList({ community, users }: CommunityMemberListPro
         <KickMemberModal
           member={memberToKick}
           communityName={community.name}
+          onConfirm={handleConfirmKick}
           onCancel={() => setMemberToKick(null)}
         />
       )}

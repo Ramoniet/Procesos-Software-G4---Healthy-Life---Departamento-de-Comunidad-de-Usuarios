@@ -21,6 +21,7 @@ export interface Community {
   members: number;
   adminId: string;     // ID del usuario que creó/administra la comunidad
   memberIds: string[]; // IDs de todos los miembros (incluido el admin)
+  bannedUserIds: string[]; // HU-16 CHLS 98
   createdAt: string;   // ISO date string
 }
 //HU-12

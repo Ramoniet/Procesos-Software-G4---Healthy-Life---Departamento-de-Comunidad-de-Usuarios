@@ -52,6 +52,9 @@ export function CommunityPage() {
 
   const isAdmin = community.adminId === currentUser.id;
   const isMember = community.memberIds.includes(currentUser.id);
+
+  const isBanned = community.bannedUserIds.includes(currentUser.id);
+
   const adminUser = users.find((u) => u.id === community.adminId);
 
   const communityPosts = posts.filter((post) => post.communityId === id);
@@ -100,6 +103,7 @@ export function CommunityPage() {
         community={community}
         isAdmin={isAdmin}
         isMember={isMember}
+        isBanned={isBanned}
         adminUser={adminUser}
         hasJoinRequest={hasJoinRequest}
         activeTab={activeTab}
