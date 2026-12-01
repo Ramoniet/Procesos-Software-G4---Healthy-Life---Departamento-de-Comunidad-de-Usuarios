@@ -20,8 +20,7 @@
    - `new-best` (⚡ Nueva Marca): Desbloqueada al superar la marca personal histórica almacenada anterior.
    - `multi-best` (🏆 Multi-Mejor): Desbloqueada al alcanzar 3 o más marcas personales en una actividad (umbral configurable).
 4. **Persistencia e Idempotencia:**
-   - Las marcas personales se almacenan en la clave persistente `healthy-life:hu09:personal-bests:v1`.
-   - Las medallas asignadas se almacenan en `healthy-life:hu09:awarded-medals:v1`.
+   - El entrenamiento, las marcas personales, las medallas y los avisos se guardan juntos en `healthy-life:training-progress:v1`. Al migrar desde las claves de HU-07 y HU-09 se conservan los datos históricos y la lista de avisos empieza vacía.
    - Sincronizaciones repetidas con el mismo `training.id` no duplican medallas ni registros de marcas personales.
 5. **Interfaz de usuario:**
    - El simulador de entrenamientos (`TrainingSimulator`) muestra las marcas personales históricas del usuario activo, sus medallas virtuales conseguidas, y emite mensajes de felicitación al superar una marca.
@@ -36,7 +35,7 @@ Se ejecutan con el runner nativo de Node.js mediante:
 npm test
 ```
 
-### Casos verificados (11 pruebas para HU-09, 28 pruebas en total en el proyecto):
+### Casos verificados (11 pruebas para HU-09)
 | Caso | Verificación | Resultado |
 |---|---|---|
 | 1. Criterio de Aceptación | `u2` supera su marca histórica de carrera (40 min) con 48 min: se actualiza el récord a 48 min y se almacena la medalla `new-best` en `localStorage`. | Pasa |

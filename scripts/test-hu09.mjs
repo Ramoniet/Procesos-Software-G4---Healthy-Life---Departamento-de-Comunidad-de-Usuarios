@@ -10,9 +10,10 @@ import ts from 'typescript';
 // Comprueba lógica de negocio, persistencia en base de datos local y componentes UI para HU-09.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const fixedNow = new Date(2026, 10, 2, 12).getTime();
+const progressKey = 'healthy-life:training-progress:v1';
 const compiled = new Map();
 
-function harness(initialStorage = {}, { storageBlocked = false } = {}) {
+function harness(initialStorage = {}, { storageBlocked = false, replayUpdaters = false } = {}) {
   const modules = new Map();
   const states = new Map();
   const storage = new Map();
@@ -20,6 +21,7 @@ function harness(initialStorage = {}, { storageBlocked = false } = {}) {
   let hooks;
   let cursor;
   let effects;
+  let runningUpdater = false;
 
   class FixedDate extends Date {
     constructor(...args) { super(...(args.length ? args : [fixedNow])); }
@@ -38,7 +40,27 @@ function harness(initialStorage = {}, { storageBlocked = false } = {}) {
       const index = cursor++;
       if (!(index in slots)) slots[index] = typeof initial === 'function' ? initial() : initial;
       return [slots[index], (next) => {
-        slots[index] = typeof next === 'function' ? next(slots[index]) : next;
+        if (!replayUpdaters) {
+          slots[index] = typeof next === 'function' ? next(slots[index]) : next;
+          return;
+        }
+
+        assert.ok(!runningUpdater, 'Un actualizador de estado no debe llamar a otro setter');
+        if (typeof next !== 'function') {
+          slots[index] = next;
+          return;
+        }
+
+        runningUpdater = true;
+        try {
+          const previous = slots[index];
+          const replayed = next(previous);
+          const result = next(previous);
+          assert.deepEqual(result, replayed, 'Repetir un actualizador debe producir el mismo estado');
+          slots[index] = result;
+        } finally {
+          runningUpdater = false;
+        }
       }];
     },
     useEffect: (effect) => effects.push(effect),
@@ -152,9 +174,8 @@ test('HU-09 Criterio de Aceptación: Superar una marca personal histórica otorg
   assert.equal(newMedal.durationMinutes, 48);
 
   // Comprobar persistencia en storage (base de datos simulada)
-  const persistedMedals = JSON.parse(h.storage.get('healthy-life:hu09:awarded-medals:v1'));
+  const { awardedMedals: persistedMedals, personalBestRecords: persistedBests } = JSON.parse(h.storage.get(progressKey));
   assert.ok(persistedMedals.some((m) => m.trainingId === training.id && m.medalId === 'new-best'));
-  const persistedBests = JSON.parse(h.storage.get('healthy-life:hu09:personal-bests:v1'));
   assert.ok(persistedBests.some((r) => r.userId === 'u2' && r.activityType === 'running' && r.bestDurationMinutes === 48));
 });
 
@@ -409,4 +430,148 @@ test('HU-09 UI: TrainingSimulator muestra marcas históricas, medallas y mensaje
   const statusMessage = elements(render(), (e) => e.props?.role === 'status')[0];
   assert.match(String(statusMessage.props.children), /Nueva marca personal/);
   assert.match(String(statusMessage.props.children), /45 min/);
+});
+
+function runningTraining(id, durationMinutes, userId = 'u2') {
+  return { id, userId, activityType: 'running', durationMinutes, activityDate: '2026-10-25T10:00:00Z' };
+}
+
+test('CHLS-89: una nueva medalla genera un aviso con destinatario, catálogo y fecha de generación', () => {
+  const h = harness();
+  const training = runningTraining('chls89-new-best', 48);
+  h.as('u2').syncTraining(training);
+
+  const state = h.api();
+  const award = state.getUserMedals('u2').at(-1);
+  assert.equal(award.trainingId, training.id);
+  assert.equal(state.medalNotifications.length, 1);
+  const [notification] = state.medalNotifications;
+  assert.ok(notification.id);
+  assert.equal(notification.userId, award.userId);
+  assert.equal(notification.medalId, award.medalId);
+  assert.equal(notification.createdAt, new Date(fixedNow).toISOString());
+  assert.notEqual(notification.createdAt, award.earnedAt);
+  assert.equal(state.medalConfig[notification.medalId].name, 'Nueva Marca');
+  assert.equal(state.medalConfig[notification.medalId].icon, '⚡');
+});
+
+test('CHLS-89: los entrenamientos por debajo o al nivel de la marca no generan avisos', () => {
+  const h = harness();
+  const state = h.as('u2');
+  state.syncTraining(runningTraining('chls89-lower', 35));
+  state.syncTraining(runningTraining('chls89-equal', 40));
+
+  const updated = h.api();
+  assert.equal(updated.trainings.length, state.trainings.length + 2);
+  assert.equal(updated.getUserMedals('u2').length, state.getUserMedals('u2').length);
+  assert.equal(updated.medalNotifications.length, 0);
+});
+
+test('CHLS-89: la sincronización repetida y la asignación directa posterior dejan un solo aviso', () => {
+  const h = harness({}, { replayUpdaters: true });
+  const state = h.as('u2');
+  const training = runningTraining('chls89-repeated', 46);
+  state.syncTraining(training);
+  state.syncTraining({ ...training, durationMinutes: 54 });
+  state.assignNewMedal('u2', 'running', training.id);
+
+  const updated = h.api();
+  assert.equal(updated.trainings.filter((entry) => entry.id === training.id).length, 1);
+  assert.equal(updated.getUserPersonalBests('u2').filter((record) => record.trainingId === training.id).length, 1);
+  assert.equal(updated.getUserMedals('u2').filter((award) => award.trainingId === training.id).length, 1);
+  assert.equal(updated.medalNotifications.length, 1);
+});
+
+test('CHLS-89: la asignación directa y la sincronización posterior comparten la misma concesión', () => {
+  const h = harness({}, { replayUpdaters: true });
+  const state = h.as('u1');
+  const training = runningTraining('chls89-direct', 40, 'u1');
+  state.assignNewMedal('u1', 'running', training.id);
+  state.assignNewMedal('u1', 'running', training.id);
+  const direct = h.api();
+  assert.equal(direct.medalNotifications.length, 1);
+  const [notification] = direct.medalNotifications;
+  assert.equal(notification.medalId, 'first-best');
+
+  state.syncTraining(training);
+
+  const updated = h.api();
+  assert.equal(updated.getUserMedals('u1').length, 1);
+  assert.equal(updated.getUserPersonalBests('u1').length, 1);
+  assert.equal(updated.medalNotifications.length, 1);
+  assert.equal(updated.medalNotifications[0].id, notification.id);
+});
+
+test('CHLS-89: las medallas de inicio y las recuperadas de HU-09 no generan avisos retroactivos', () => {
+  const h = harness();
+  assert.ok(h.as('u2').getUserMedals('u2').length > 0);
+  assert.equal(h.api().medalNotifications.length, 0);
+
+  const training = runningTraining('chls89-legacy', 41);
+  const legacyAward = { userId: 'u2', medalId: 'new-best', trainingId: training.id };
+  const migrated = harness({
+    'healthy-life:hu07:trainings:v1': JSON.stringify([training]),
+    'healthy-life:hu09:awarded-medals:v1': JSON.stringify([legacyAward]),
+  });
+  const state = migrated.as('u2');
+  state.syncTraining(training);
+  state.assignNewMedal('u2', 'running', training.id);
+
+  const updated = migrated.api();
+  assert.equal(updated.trainings.length, 1);
+  assert.equal(updated.getUserMedals('u2').length, 1);
+  assert.equal(updated.medalNotifications.length, 0);
+});
+
+test('CHLS-89: el aviso pertenece al destinatario y la lista cambia con el usuario activo', () => {
+  const h = harness();
+  const state = h.as('u1');
+  const training = runningTraining('chls89-other-user', 48);
+  state.syncTraining(training);
+  state.assignNewMedal('u1', 'running', training.id);
+  assert.equal(h.api().medalNotifications.length, 0);
+
+  const u2 = h.as('u2');
+  assert.equal(u2.medalNotifications.length, 1);
+  const [u2Notification] = u2.medalNotifications;
+  assert.equal(u2Notification.userId, 'u2');
+
+  const u3 = h.as('u3');
+  assert.equal(u3.medalNotifications.length, 0);
+  u3.registerTraining({ activityType: 'cycling', durationMinutes: 50, activityDate: training.activityDate });
+  assert.equal(h.api().medalNotifications.length, 1);
+  assert.equal(h.api().medalNotifications[0].userId, 'u3');
+  assert.equal(h.as('u2').medalNotifications[0].id, u2Notification.id);
+});
+
+test('CHLS-89: se notifican Primera Marca, Nueva Marca y Multi-Mejor cuando corresponde', () => {
+  const h = harness({}, { replayUpdaters: true });
+  const state = h.as('u1');
+  for (const duration of [30, 40, 50, 60]) {
+    state.syncTraining(runningTraining(`chls89-types-${duration}`, duration, 'u1'));
+  }
+
+  const updated = h.api();
+  const expected = ['first-best', 'new-best', 'multi-best', 'new-best'];
+  assert.deepEqual(Array.from(updated.getUserMedals('u1'), (award) => award.medalId), expected);
+  assert.deepEqual(Array.from(updated.medalNotifications, (notification) => notification.medalId), expected);
+  assert.equal(new Set(updated.medalNotifications.map((notification) => notification.id)).size, expected.length);
+});
+
+test('CHLS-89: los avisos se recuperan al recargar y funcionan con el almacenamiento bloqueado', () => {
+  const training = runningTraining('chls89-reload', 51);
+  const h = harness();
+  h.as('u2').syncTraining(training);
+  const [notification] = h.api().medalNotifications;
+  assert.ok(notification);
+
+  const reloaded = harness(Object.fromEntries(h.storage));
+  reloaded.as('u2').syncTraining(training);
+  assert.equal(reloaded.api().medalNotifications.length, 1);
+  assert.equal(reloaded.api().medalNotifications[0].id, notification.id);
+  assert.equal(reloaded.api().medalNotifications[0].createdAt, notification.createdAt);
+
+  const blocked = harness({}, { storageBlocked: true });
+  blocked.as('u2').syncTraining(training);
+  assert.equal(blocked.api().medalNotifications.length, 1);
 });
