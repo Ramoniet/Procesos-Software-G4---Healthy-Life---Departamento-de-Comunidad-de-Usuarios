@@ -426,10 +426,15 @@ test('HU-09 UI: TrainingSimulator muestra marcas históricas, medallas y mensaje
   field((e) => e.type === 'input' && e.props?.type === 'number').props.onChange({ target: { value: '45' } });
   field((e) => e.type === 'form').props.onSubmit({ preventDefault() {} });
 
-  // Comprobar mensaje de felicitación por nueva marca
-  const statusMessage = elements(render(), (e) => e.props?.role === 'status')[0];
-  assert.match(String(statusMessage.props.children), /Nueva marca personal/);
-  assert.match(String(statusMessage.props.children), /45 min/);
+  // El simulador conserva el resultado del entrenamiento y el aviso general anuncia la medalla.
+  const result = elements(render(), (e) => typeof e.props?.children === 'string'
+    && e.props.children.includes('¡Nueva marca personal!'))[0];
+  assert.match(result.props.children, /45 min/);
+  assert.doesNotMatch(result.props.children, /medalla/i);
+  assert.equal(result.props.role, undefined);
+
+  h.as('u3');
+  assert.equal(elements(render(), (e) => e.props?.children === result.props.children).length, 0);
 });
 
 function runningTraining(id, durationMinutes, userId = 'u2') {
@@ -574,4 +579,62 @@ test('CHLS-89: los avisos se recuperan al recargar y funcionan con el almacenami
   const blocked = harness({}, { storageBlocked: true });
   blocked.as('u2').syncTraining(training);
   assert.equal(blocked.api().medalNotifications.length, 1);
+});
+
+function medalNotice(h) {
+  const center = h.render('src/components/MedalNotificationCenter.tsx', 'MedalNotificationCenter');
+  return elements(center, (e) => e.type?.name === 'MedalNotification')[0].props;
+}
+
+test('CHLS-90: muestra los avisos en orden y cerrar uno da paso al siguiente', () => {
+  const h = harness({}, { replayUpdaters: true });
+  assert.equal(medalNotice(h).medal, null);
+  const user = h.as('u2');
+  user.syncTraining(runningTraining('chls90-equal', 40));
+  h.api();
+  assert.equal(medalNotice(h).medal, null);
+
+  for (const duration of [45, 50, 55, 60]) {
+    user.syncTraining(runningTraining(`chls90-queue-${duration}`, duration));
+  }
+  const { medalNotifications, medalConfig } = h.api();
+  assert.equal(medalNotifications.length, 4);
+
+  for (const notification of medalNotifications) {
+    const notice = medalNotice(h);
+    assert.equal(notice.notificationId, notification.id);
+    assert.equal(notice.medal, medalConfig[notification.medalId]);
+    assert.equal(medalNotice(h).notificationId, notice.notificationId);
+    notice.onDismiss();
+  }
+
+  assert.equal(medalNotice(h).medal, null);
+  h.as('u1');
+  h.as('u2');
+  assert.equal(medalNotice(h).medal, null);
+});
+
+test('CHLS-90: descarta el historial al cargar y aísla los avisos pendientes por usuario', () => {
+  const h = harness();
+  h.api().syncTraining(runningTraining('chls90-old-u1', 42, 'u1'));
+  h.api().syncTraining(runningTraining('chls90-old-u2', 42));
+  h.api();
+
+  const reloaded = harness(Object.fromEntries(h.storage));
+  assert.equal(medalNotice(reloaded).medal, null);
+  reloaded.as('u2');
+  assert.equal(medalNotice(reloaded).medal, null);
+
+  reloaded.api().syncTraining(runningTraining('chls90-new-u1', 45, 'u1'));
+  reloaded.api();
+  assert.equal(medalNotice(reloaded).medal, null);
+
+  reloaded.as('u1');
+  const notice = medalNotice(reloaded);
+  assert.equal(notice.medal.name, 'Nueva Marca');
+  assert.equal(notice.medal.icon, '⚡');
+  reloaded.as('u2');
+  assert.equal(medalNotice(reloaded).medal, null);
+  reloaded.as('u1');
+  assert.equal(medalNotice(reloaded).notificationId, notice.notificationId);
 });

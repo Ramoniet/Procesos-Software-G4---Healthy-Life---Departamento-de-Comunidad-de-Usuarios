@@ -7,10 +7,11 @@ export function TrainingSimulator() {
   const { registerTraining, currentUser, getUserMedals, getUserPersonalBests, medalConfig } = useApp();
   const [activityType, setActivityType] = useState<ActivityType>('running');
   const [durationMinutes, setDurationMinutes] = useState(30);
-  const [message, setMessage] = useState('');
+  const [result, setResult] = useState<{ userId: string; message: string; isPersonalBest: boolean } | null>(null);
 
   const userBests = getUserPersonalBests(currentUser.id);
   const userMedals = getUserMedals(currentUser.id);
+  const currentResult = result?.userId === currentUser.id ? result : null;
 
   // Encontrar la mejor marca para cada tipo de actividad
   const bestByActivity = (type: ActivityType) => {
@@ -27,22 +28,19 @@ export function TrainingSimulator() {
 
     const activityLabel = ACTIVITY_LABELS[activityType] ?? activityType;
     const currentBest = bestByActivity(activityType);
-    const recordsForActivity = userBests.filter((r) => r.activityType === activityType);
+    const isPersonalBest = !currentBest || durationMinutes > currentBest.bestDurationMinutes;
 
     registerTraining({ activityType, durationMinutes, activityDate: new Date().toISOString() });
 
+    let message: string;
     if (!currentBest) {
-      setMessage(`🎉 ¡Primera marca registrada en ${activityLabel} (${durationMinutes} min)! Has desbloqueado la medalla «Primera Marca» 🥇.`);
-    } else if (durationMinutes > currentBest.bestDurationMinutes) {
-      const willBeMulti = recordsForActivity.length + 1 >= (medalConfig['multi-best']?.threshold ?? 3);
-      const hasMulti = userMedals.some((m) => m.activityType === activityType && m.medalId === 'multi-best');
-      const medalKey = willBeMulti && !hasMulti ? 'multi-best' : 'new-best';
-      const medalName = medalConfig[medalKey]?.name ?? 'Nueva Marca';
-      const medalIcon = medalConfig[medalKey]?.icon ?? '⚡';
-      setMessage(`🎉 ¡Nueva marca personal! Superaste tu récord histórico de ${currentBest.bestDurationMinutes} min con ${durationMinutes} min en ${activityLabel}. Has desbloqueado la medalla «${medalName}» ${medalIcon}.`);
+      message = `¡Primera marca registrada en ${activityLabel} (${durationMinutes} min)!`;
+    } else if (isPersonalBest) {
+      message = `¡Nueva marca personal! Superaste tu récord histórico de ${currentBest.bestDurationMinutes} min con ${durationMinutes} min en ${activityLabel}.`;
     } else {
-      setMessage(`Entrenamiento registrado (${durationMinutes} min en ${activityLabel}). Tu récord histórico almacenado es de ${currentBest.bestDurationMinutes} min. Se actualizó el progreso en retos compatibles.`);
+      message = `Entrenamiento registrado (${durationMinutes} min en ${activityLabel}). Tu récord histórico almacenado es de ${currentBest.bestDurationMinutes} min. Se actualizó el progreso en retos compatibles.`;
     }
+    setResult({ userId: currentUser.id, message, isPersonalBest });
   };
 
   return (
@@ -59,7 +57,7 @@ export function TrainingSimulator() {
           Actividad
           <select
             value={activityType}
-            onChange={(e) => { setActivityType(e.target.value as ActivityType); setMessage(''); }}
+            onChange={(e) => { setActivityType(e.target.value as ActivityType); setResult(null); }}
             className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-normal"
           >
             {Object.entries(ACTIVITY_LABELS).map(([value, label]) => (
@@ -75,7 +73,7 @@ export function TrainingSimulator() {
             min={1}
             step={1}
             value={durationMinutes}
-            onChange={(e) => { setDurationMinutes(Number(e.target.value)); setMessage(''); }}
+            onChange={(e) => { setDurationMinutes(Number(e.target.value)); setResult(null); }}
             className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-normal"
           />
         </label>
@@ -87,9 +85,9 @@ export function TrainingSimulator() {
         </button>
       </form>
 
-      {message && (
-        <div role="status" className="rounded-lg bg-white border border-primary/30 p-3 text-sm font-medium text-secondary shadow-sm">
-          {message}
+      {currentResult && (
+        <div role={currentResult.isPersonalBest ? undefined : 'status'} className="rounded-lg bg-white border border-primary/30 p-3 text-sm font-medium text-secondary shadow-sm">
+          {currentResult.message}
         </div>
       )}
 
