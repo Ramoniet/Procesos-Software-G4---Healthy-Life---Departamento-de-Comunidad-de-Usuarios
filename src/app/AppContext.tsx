@@ -37,6 +37,7 @@ interface AppContextValue {
 
   // HU-11 — Avisos de medallas del usuario activo.
   medalNotifications: readonly MedalAwardNotification[];
+  newMedalNotifications: readonly MedalAwardNotification[];
 
   // Usuarios
   users: User[];
@@ -133,6 +134,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
   );
   const { trainings, personalBestRecords, awardedMedals } = trainingProgress;
+  // Los avisos que se restauran al cargar forman parte del historial.
+  const [initialMedalNotificationCount] = useState(trainingProgress.medalNotifications.length);
   const [medalConfig] = useState<MedalConfig>(DEFAULT_MEDAL_CONFIG);
 
   //HU14 
@@ -142,6 +145,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [currentUserId, setCurrentUserId] = useState<string>(initialUsers[0].id);
   const currentUser = users.find((u) => u.id === currentUserId)!;
   const medalNotifications = trainingProgress.medalNotifications.filter((notification) => notification.userId === currentUser.id);
+  const newMedalNotifications = trainingProgress.medalNotifications
+    .slice(initialMedalNotificationCount)
+    .filter((notification) => notification.userId === currentUser.id);
 
   /** Cambia el usuario activo (solo para pruebas) */
   const switchUser = (userId: string) => {
@@ -488,7 +494,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         challenges, challengeParticipations, trainings, createChallenge, joinChallenge, syncTraining, registerTraining,
         communities, createCommunity, joinCommunity, leaveCommunity, deleteCommunity, removeMember,
         personalBestRecords, awardedMedals, medalConfig, assignNewMedal, getUserMedals, getUserPersonalBests,
-        medalNotifications,
+        medalNotifications, newMedalNotifications,
         joinRequests, requestJoin,
         posts, createPost,
         comments, createComment,
