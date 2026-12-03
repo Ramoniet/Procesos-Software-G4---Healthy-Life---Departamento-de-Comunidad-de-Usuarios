@@ -12,6 +12,7 @@ import initialParticipations from '../data/challengeParticipations.json';
 import initialTrainings from '../data/trainings.json';
 import { getCountedTrainings } from '../utils/challengeProgress.ts';
 import { isFutureChallengeDeadline } from '../utils/challengeDeadline.ts';
+import { canModerateCommunity, canDeletePost, canDeleteComment, withoutPost, withoutCommentsForPost } from '../utils/moderationPermissions.ts';
 import { readStoredState, usePersistentState } from '../hooks/usePersistentState.ts';
 import { assignTrainingMedal, recordSyncedTraining, type TrainingProgress } from './trainingProgress.ts';
 
@@ -64,10 +65,13 @@ interface AppContextValue {
   // HU-12 y HU-13 — Publicaciones / Logros del feed
   posts: Post[];
   createPost: (communityId: string, title: string, content: string) => void;
+  deletePost: (postId: string) => void;
 
   // HU-14 — Comentarios
   comments: Comment[];
   createComment: (postId: string, content: string) => void;
+  deleteComment: (commentId: string) => void;
+
   // HU-17 — Solicitudes de amistad entre miembros
   friendRequests: FriendRequest[];
   sendFriendRequest: (receiverId: string) => void;
@@ -111,7 +115,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // HU-03
   const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([]);
   // HU-12 y HU-13
-  const [posts, setPosts] = useState<Post[]>(initialPosts as Post[]);
+  // HU-15: se conserva el feed al recargar la demo; no sustituye al backend.
+  const [posts, setPosts] = usePersistentState<Post[]>('healthy-life:hu15:posts:v1', initialPosts as Post[]);
   // Solicitudes de amistad
   const [friendRequests, setFriendRequests] = useState<FriendRequest[]>([]);
 
@@ -139,7 +144,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [medalConfig] = useState<MedalConfig>(DEFAULT_MEDAL_CONFIG);
 
   //HU14 
-  const [comments, setComments] = useState<Comment[]>([]);
+  const [comments, setComments] = usePersistentState<Comment[]>('healthy-life:hu15:comments:v1', []);
 
   // El usuario "logueado" — empieza siendo el primero del JSON
   const [currentUserId, setCurrentUserId] = useState<string>(initialUsers[0].id);
@@ -318,6 +323,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setPosts((prev) => [newPost, ...prev]);
   };
 
+  /**
+   * CHLS-92 / CHLS-93: autorización por comunidad, también en la lógica de negocio.
+   * El autor puede retirar su propia publicación, sin moderar publicaciones de otros.
+   */
+  const deletePost = (postId: string) => {
+    const post = posts.find((item) => item.id === postId);
+    if (!post) return;
+
+    const community = communities.find((item) => item.id === post.communityId);
+    if (!community || !canDeletePost(post, currentUser.id, canModerateCommunity(community, currentUser.id))) return;
+
+    setPosts((prev) => withoutPost(prev, postId));
+    // Evita comentarios huérfanos de la publicación retirada.
+    setComments((prev) => withoutCommentsForPost(prev, postId));
+  };
+
   const createComment = (postId: string, content: string) => {
     const post = posts.find((p) => p.id === postId);
 
@@ -339,6 +360,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     setComments((prev) => [...prev, newComment]);
   };
+
+  /**
+   * HU-15 — Elimina un comentario inapropiado.
+   * Permitido para el administrador de la comunidad (moderador) o el autor del comentario.
+   */
+  const deleteComment = (commentId: string) => {
+    const targetComment = comments.find((c) => c.id === commentId);
+    if (!targetComment) return;
+
+    const post = posts.find((p) => p.id === targetComment.postId);
+    if (!post) return;
+
+    const community = communities.find((c) => c.id === post.communityId);
+    if (!community) return;
+
+    const canDelete = canDeleteComment(
+      targetComment, currentUser.id, canModerateCommunity(community, currentUser.id),
+    );
+    if (!canDelete) return;
+
+    setComments((prev) => prev.filter((c) => c.id !== commentId));
+  };
+
   /**
    * HU-17 — Enviar solicitud de amistad a otro miembro de la comunidad
    */
@@ -496,8 +540,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         personalBestRecords, awardedMedals, medalConfig, assignNewMedal, getUserMedals, getUserPersonalBests,
         medalNotifications, newMedalNotifications,
         joinRequests, requestJoin,
-        posts, createPost,
-        comments, createComment,
+        posts, createPost, deletePost,
+        comments, createComment, deleteComment,
         acceptJoinRequest,rejectJoinRequest,
         friendRequests, sendFriendRequest, cancelFriendRequest,
         acceptFriendRequest, rejectFriendRequest,

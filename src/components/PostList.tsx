@@ -1,19 +1,30 @@
 import type { Post, User, Comment } from '../types/index.ts';
 import { PostCard } from './PostCard.tsx';
-//HU-12 y 14
+
+// HU-12, HU-14 y HU-15
 interface PostListProps {
   posts: Post[];
   users: User[];
   comments: Comment[];
   canComment: boolean;
-  onCreateComment: (
-    postId: string,
-    content: string
-  ) => void;
+  currentUserId?: string;
+  isCommunityAdmin?: boolean;
+  onCreateComment: (postId: string, content: string) => void;
+  onDeleteComment?: (commentId: string) => void;
+  onDeletePost?: (postId: string) => void;
 }
 
-
-export function PostList({posts,users,comments,canComment,onCreateComment}: PostListProps) {
+export function PostList({
+  posts,
+  users,
+  comments,
+  canComment,
+  currentUserId,
+  isCommunityAdmin = false,
+  onCreateComment,
+  onDeleteComment,
+  onDeletePost,
+}: PostListProps) {
   if (posts.length === 0) {
     return (
       <div className="text-center py-16 border-2 border-dashed border-gray-200 rounded-2xl">
@@ -36,7 +47,11 @@ export function PostList({posts,users,comments,canComment,onCreateComment}: Post
           comments={comments.filter((comment) => comment.postId === post.id)}
           users={users}
           canComment={canComment}
+          currentUserId={currentUserId}
+          isCommunityAdmin={isCommunityAdmin}
           onCreateComment={onCreateComment}
+          onDeleteComment={onDeleteComment}
+          onDeletePost={onDeletePost}
         />
       ))}
     </div>

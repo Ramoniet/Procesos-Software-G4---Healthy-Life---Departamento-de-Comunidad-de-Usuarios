@@ -15,6 +15,7 @@ import { CommunityMemberList } from '../components/CommunityMemberList.tsx';
 import { CommunityChallenges } from '../components/CommunityChallenges.tsx';
 import { PendingFriendRequests } from '../components/PendingFriendRequests.tsx';
 import { LeaveCommunityModal } from '../components/LeaveCommunityModal.tsx';
+import { canModerateCommunity } from '../utils/moderationPermissions.ts';
 
 export function CommunityPage() {
   const { id } = useParams<{ id: string }>();
@@ -34,8 +35,10 @@ export function CommunityPage() {
     posts,
     challenges,
     createPost,
+    deletePost,
     comments,
     createComment,
+    deleteComment,
     acceptJoinRequest,
     rejectJoinRequest,
   } = useApp();
@@ -50,7 +53,7 @@ export function CommunityPage() {
     return <CommunityNotFound />;
   }
 
-  const isAdmin = community.adminId === currentUser.id;
+  const isAdmin = canModerateCommunity(community, currentUser.id);
   const isMember = community.memberIds.includes(currentUser.id);
 
   const isBanned = community.bannedUserIds.includes(currentUser.id);
@@ -153,7 +156,11 @@ export function CommunityPage() {
             users={users}
             comments={comments}
             canComment={isMember}
+            currentUserId={currentUser.id}
+            isCommunityAdmin={isAdmin}
             onCreateComment={createComment}
+            onDeleteComment={deleteComment}
+            onDeletePost={deletePost}
           />
         </div>
       ) : activeTab === 'members' ? (
