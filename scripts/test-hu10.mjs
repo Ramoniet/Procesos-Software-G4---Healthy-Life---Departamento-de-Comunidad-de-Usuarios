@@ -124,6 +124,14 @@ function textOf(tree, type) {
   return elements(tree, (e) => e.type === type).map((e) => String(e.props?.children));
 }
 
+// Texto visible completo de un árbol JSX (equivale a textContent en el DOM).
+function textContent(node) {
+  if (Array.isArray(node)) return node.map(textContent).join('');
+  if (node === null || node === undefined || typeof node === 'boolean') return '';
+  if (typeof node === 'object') return textContent(node.props?.children);
+  return String(node);
+}
+
 function service() {
   return harness().load('src/services/medalService.ts');
 }
@@ -260,17 +268,17 @@ test('HU-10 UI: MedalsSection muestra las medallas obtenidas con su actividad y 
   const h = harness();
   h.as('u2');
   const tree = h.render('src/components/MedalsSection.tsx', 'MedalsSection', { userId: 'u2' });
+  const visible = textContent(tree);
 
   // Dos concesiones iniciales de Ramón (HU-09) con la información resuelta
-  assert.equal(elements(tree, (e) => e.type === 'li').length, 2);
-  const paragraphs = textOf(tree, 'p');
-  assert.ok(paragraphs.some((text) => text === 'Primera Marca'));
-  assert.ok(paragraphs.some((text) => text === 'Logros conseguidos por Ramón García'));
+  const obtained = elements(tree, (e) => e.props?.['aria-label'] === 'Medallas obtenidas')[0];
+  assert.equal(elements(obtained, (e) => e.type === 'li').length, 2);
+  assert.ok(visible.includes('Logros conseguidos por Ramón García'));
+  assert.ok(visible.includes('Primera Marca'));
 
-  const carrera = paragraphs.find((text) => text.includes('Carrera · 40 min'));
-  assert.ok(carrera, 'Debe mostrarse la actividad y la duración de la medalla');
-  assert.ok(carrera.includes(new Date('2026-10-12T08:00:00Z').toLocaleDateString('es-ES')));
-  assert.ok(paragraphs.some((text) => text.includes('Caminata · 30 min')));
+  assert.ok(visible.includes('Carrera · 40 min'), 'Debe mostrarse la actividad y la duración');
+  assert.ok(visible.includes(new Date('2026-10-12T08:00:00Z').toLocaleDateString('es-ES')));
+  assert.ok(visible.includes('Caminata · 30 min'));
 
   const counter = elements(tree, (e) => e.type === 'span')
     .find((e) => String(e.props?.children) === '2 obtenidas');
@@ -280,11 +288,35 @@ test('HU-10 UI: MedalsSection muestra las medallas obtenidas con su actividad y 
 test('HU-10 UI: MedalsSection informa cuando el perfil todavía no tiene medallas', () => {
   const h = harness();
   const tree = h.render('src/components/MedalsSection.tsx', 'MedalsSection', { userId: 'u1' });
+  const visible = textContent(tree);
 
-  assert.equal(elements(tree, (e) => e.type === 'li').length, 0);
-  const paragraphs = textOf(tree, 'p');
-  assert.ok(paragraphs.some((text) => text.includes('Todavía no hay medallas en este perfil')));
-  assert.ok(paragraphs.some((text) => text.includes('Logros conseguidos por Daniel Marcos')));
+  assert.equal(elements(tree, (e) => e.props?.['aria-label'] === 'Medallas obtenidas').length, 0);
+  assert.ok(visible.includes('Todavía no hay medallas en este perfil'));
+  assert.ok(visible.includes('Logros conseguidos por Daniel Marcos'));
+});
+
+test('HU-10 UI: el resumen informa del progreso y el catálogo muestra las medallas pendientes', () => {
+  const h = harness();
+  const tree = h.render('src/components/MedalsSection.tsx', 'MedalsSection', { userId: 'u2' });
+  const visible = textContent(tree);
+
+  // Ramón tiene 1 de los 3 tipos del catálogo desbloqueado
+  const bar = elements(tree, (e) => e.props?.role === 'progressbar')[0];
+  assert.ok(bar, 'La sección muestra la barra de progreso del catálogo');
+  assert.equal(bar.props['aria-valuemax'], 3);
+  assert.equal(bar.props['aria-valuenow'], 1);
+  assert.equal(bar.props['aria-label'], 'Progreso de medallas desbloqueadas');
+  assert.ok(visible.includes('1 / 3'));
+  assert.ok(visible.includes('1 de 3 desbloqueadas'));
+
+  const catalog = elements(tree, (e) => e.props?.['aria-label'] === 'Catálogo de medallas')[0];
+  assert.equal(elements(catalog, (e) => e.type === 'li').length, 3);
+  assert.ok(visible.includes('✓ Desbloqueada'));
+  assert.ok(visible.includes('🔒 Pendiente'));
+
+  // La «Primera Marca» se consiguió dos veces: se indica la repetición
+  assert.ok(visible.includes('×2 conseguidas'));
+  assert.ok(visible.includes('×2'));
 });
 
 test('HU-10 UI: el perfil propio muestra los datos, las medallas y el acceso a otros perfiles', () => {
@@ -346,4 +378,17 @@ test('HU-10 UI: la tarjeta del perfil en la cabecera enlaza al perfil con sus me
     elements(tree, (e) => e.props?.title === '2 medallas ganadas').length === 1,
     'La insignia de la cabecera sigue informando del total de medallas',
   );
+});
+
+test('HU-10 UI: el simulador muestra la fecha de obtención y las medallas repetidas', () => {
+  const h = harness();
+  h.as('u2');
+  const tree = h.render('src/components/TrainingSimulator.tsx', 'TrainingSimulator');
+  const visible = textContent(tree);
+
+  assert.ok(visible.includes('Tus medallas virtuales desbloqueadas (2)'));
+  assert.ok(visible.includes('×2'), 'La medalla repetida indica cuántas veces se ha conseguido');
+  assert.ok(visible.includes('Obtenida'));
+  assert.ok(visible.includes(new Date('2026-10-14T09:30:00Z').toLocaleDateString('es-ES')));
+  assert.ok(visible.includes('Carrera · 40 min'));
 });

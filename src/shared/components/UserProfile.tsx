@@ -34,7 +34,7 @@ export function UserProfile({ className = '', reverse = false }: UserProfileProp
           )}
           {medals.length > 0 && (
             <span
-              className="text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300 rounded-full px-2 py-0.5"
+              className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-gradient-to-r from-amber-100 to-yellow-50 px-2 py-0.5 text-xs font-bold text-amber-800 shadow-sm transition-transform hover:scale-105"
               title={`${medals.length} medallas ganadas`}
             >
               🏅 {medals.length}
