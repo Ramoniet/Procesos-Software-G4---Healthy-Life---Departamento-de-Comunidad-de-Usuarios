@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useApp } from '../../app/AppContext.tsx';
 
 interface UserProfileProps {
@@ -11,7 +12,13 @@ export function UserProfile({ className = '', reverse = false }: UserProfileProp
   const medals = getUserMedals(currentUser.id);
 
   return (
-    <div className={`flex items-center gap-3 ${className}`}>
+    // HU-10 — El perfil (y sus medallas) se consulta desde esta tarjeta.
+    <Link
+      to="/perfil"
+      title="Ver mi perfil y mis medallas"
+      aria-label="Ir a mi perfil"
+      className={`flex items-center gap-3 transition-opacity hover:opacity-80 ${className}`}
+    >
       {reverse && (
         <div className="w-9 h-9 rounded-full bg-primary text-white flex items-center justify-center text-sm font-semibold">
           {initials}
@@ -41,6 +48,6 @@ export function UserProfile({ className = '', reverse = false }: UserProfileProp
           {initials}
         </div>
       )}
-    </div>
+    </Link>
   );
 }

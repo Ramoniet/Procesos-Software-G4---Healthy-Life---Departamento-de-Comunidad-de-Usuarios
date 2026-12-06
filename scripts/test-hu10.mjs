@@ -114,6 +114,16 @@ function plain(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+function elements(tree, predicate) {
+  if (Array.isArray(tree)) return tree.flatMap((item) => elements(item, predicate));
+  if (!tree || typeof tree !== 'object') return [];
+  return [...(predicate(tree) ? [tree] : []), ...elements(tree.props?.children, predicate)];
+}
+
+function textOf(tree, type) {
+  return elements(tree, (e) => e.type === type).map((e) => String(e.props?.children));
+}
+
 function service() {
   return harness().load('src/services/medalService.ts');
 }
@@ -244,4 +254,96 @@ test('HU-10: el servicio no muta los datos de entrada y responde a medallas nuev
   assert.equal(after.length, 1);
   assert.equal(after[0].medalId, 'first-best');
   assert.equal(after[0].earnedAt, new Date(fixedNow).toISOString());
+});
+
+test('HU-10 UI: MedalsSection muestra las medallas obtenidas con su actividad y fecha', () => {
+  const h = harness();
+  h.as('u2');
+  const tree = h.render('src/components/MedalsSection.tsx', 'MedalsSection', { userId: 'u2' });
+
+  // Dos concesiones iniciales de Ramón (HU-09) con la información resuelta
+  assert.equal(elements(tree, (e) => e.type === 'li').length, 2);
+  const paragraphs = textOf(tree, 'p');
+  assert.ok(paragraphs.some((text) => text === 'Primera Marca'));
+  assert.ok(paragraphs.some((text) => text === 'Logros conseguidos por Ramón García'));
+
+  const carrera = paragraphs.find((text) => text.includes('Carrera · 40 min'));
+  assert.ok(carrera, 'Debe mostrarse la actividad y la duración de la medalla');
+  assert.ok(carrera.includes(new Date('2026-10-12T08:00:00Z').toLocaleDateString('es-ES')));
+  assert.ok(paragraphs.some((text) => text.includes('Caminata · 30 min')));
+
+  const counter = elements(tree, (e) => e.type === 'span')
+    .find((e) => String(e.props?.children) === '2 obtenidas');
+  assert.ok(counter, 'La cabecera informa del número de medallas obtenidas');
+});
+
+test('HU-10 UI: MedalsSection informa cuando el perfil todavía no tiene medallas', () => {
+  const h = harness();
+  const tree = h.render('src/components/MedalsSection.tsx', 'MedalsSection', { userId: 'u1' });
+
+  assert.equal(elements(tree, (e) => e.type === 'li').length, 0);
+  const paragraphs = textOf(tree, 'p');
+  assert.ok(paragraphs.some((text) => text.includes('Todavía no hay medallas en este perfil')));
+  assert.ok(paragraphs.some((text) => text.includes('Logros conseguidos por Daniel Marcos')));
+});
+
+test('HU-10 UI: el perfil propio muestra los datos, las medallas y el acceso a otros perfiles', () => {
+  const h = harness();
+  const tree = h.render('src/pages/ProfilePage.tsx', 'ProfilePage');
+
+  assert.ok(textOf(tree, 'h1').includes('Perfil de usuario'));
+  assert.ok(textOf(tree, 'h2').includes('Daniel Marcos'));
+  assert.ok(textOf(tree, 'span').some((text) => text.includes('Admin')));
+  assert.ok(textOf(tree, 'span').some((text) => text.includes('Tú')));
+  assert.ok(textOf(tree, 'span').some((text) => text.includes('0 medallas')));
+
+  // Cada usuario es un enlace para que otros puedan consultar su perfil
+  const profileLinks = elements(tree, (e) => e.type === 'a' && String(e.props?.to ?? '').startsWith('/perfil/'));
+  assert.equal(profileLinks.length, h.api().users.length);
+  assert.ok(profileLinks.some((link) => link.props.to === '/perfil/u2'));
+
+  // La sección de medallas del perfil se integra en la página
+  assert.equal(elements(tree, (e) => e.type?.name === 'MedalsSection').length, 1);
+});
+
+test('HU-10 UI: cualquier usuario puede consultar el perfil y las medallas de otro miembro', () => {
+  const h = harness();
+  h.setRoute({ userId: 'u2' });
+  const tree = h.render('src/pages/ProfilePage.tsx', 'ProfilePage');
+
+  assert.ok(textOf(tree, 'h2').includes('Ramón García'));
+  assert.ok(textOf(tree, 'span').some((text) => text.includes('2 medallas')));
+  assert.equal(
+    textOf(tree, 'span').some((text) => text.trim() === 'Tú'),
+    false,
+    'No se marca como perfil propio',
+  );
+
+  // La sección recibe el usuario consultado (sus medallas se prueban aparte)
+  const section = elements(tree, (e) => e.type?.name === 'MedalsSection')[0];
+  assert.equal(section.props.userId, 'u2');
+});
+
+test('HU-10 UI: un identificador desconocido muestra el aviso de perfil inexistente', () => {
+  const h = harness();
+  h.setRoute({ userId: 'no-existe' });
+  const tree = h.render('src/pages/ProfilePage.tsx', 'ProfilePage');
+
+  assert.ok(textOf(tree, 'p').some((text) => text.includes('No se encontró el perfil solicitado')));
+  assert.equal(elements(tree, (e) => e.type?.name === 'MedalsSection').length, 0);
+  assert.ok(elements(tree, (e) => e.type === 'a').some((link) => link.props.to === '/perfil'));
+});
+
+test('HU-10 UI: la tarjeta del perfil en la cabecera enlaza al perfil con sus medallas', () => {
+  const h = harness();
+  h.as('u2');
+  const tree = h.render('src/shared/components/UserProfile.tsx', 'UserProfile');
+
+  const link = elements(tree, (e) => e.type === 'a')[0];
+  assert.equal(link.props.to, '/perfil');
+  assert.equal(link.props.title, 'Ver mi perfil y mis medallas');
+  assert.ok(
+    elements(tree, (e) => e.props?.title === '2 medallas ganadas').length === 1,
+    'La insignia de la cabecera sigue informando del total de medallas',
+  );
 });
