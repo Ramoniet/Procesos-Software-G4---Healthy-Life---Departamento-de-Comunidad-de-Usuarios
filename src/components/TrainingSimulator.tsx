@@ -132,23 +132,46 @@ export function TrainingSimulator() {
               const name = config?.name ?? award.medalId;
               const desc = config?.description ?? '';
               const activityLabel = award.activityType ? ACTIVITY_LABELS[award.activityType] : null;
+              // HU-10 — Nº de veces que se ha conseguido esta medalla
+              const repeated = userMedals.filter((item) => item.medalId === award.medalId).length;
 
               return (
                 <div
                   key={award.id ?? `${award.trainingId}-${award.medalId}`}
-                  className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/70 p-3 shadow-xs"
+                  className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50 to-yellow-50/60 p-3 shadow-xs transition-all hover:border-amber-300 hover:shadow-md"
                 >
-                  <span className="text-2xl select-none" role="img" aria-label={name}>
+                  <span
+                    className="relative flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-full border border-amber-200 bg-white text-xl shadow-sm"
+                    role="img"
+                    aria-label={name}
+                  >
                     {icon}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold text-amber-950 truncate">{name}</p>
-                    <p className="text-[11px] text-amber-800/80 leading-tight mt-0.5">{desc}</p>
-                    {activityLabel && award.durationMinutes && (
-                      <span className="inline-block mt-1.5 text-[10px] font-semibold bg-amber-200/60 text-amber-900 rounded px-1.5 py-0.5">
-                        {activityLabel} · {award.durationMinutes} min
+                    {repeated > 1 && (
+                      <span className="absolute -right-1 -top-1 rounded-full bg-primary px-1 py-0.5 text-[9px] font-bold leading-none text-white">
+                        {`×${repeated}`}
                       </span>
                     )}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-xs font-bold text-amber-950">{name}</p>
+                      <span className="shrink-0 rounded bg-amber-200/70 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-900">
+                        Obtenida
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-amber-800/80 leading-tight mt-0.5">{desc}</p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      {activityLabel && award.durationMinutes && (
+                        <span className="text-[10px] font-semibold bg-amber-200/60 text-amber-900 rounded px-1.5 py-0.5">
+                          {activityLabel} · {award.durationMinutes} min
+                        </span>
+                      )}
+                      {award.earnedAt && (
+                        <time dateTime={award.earnedAt} className="text-[10px] font-medium text-amber-800/80">
+                          {`📅 ${new Date(award.earnedAt).toLocaleDateString('es-ES')}`}
+                        </time>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
