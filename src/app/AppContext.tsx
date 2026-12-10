@@ -52,6 +52,7 @@ interface AppContextValue {
   leaveCommunity: (communityId: string) => void;
   deleteCommunity: (communityId: string) => void;
   removeMember: (communityId: string, userId: string) => void;
+  removeFriend: (friendId: string) => void;
 
   // HU-03 — Solicitudes de unión a comunidades
   joinRequests: JoinRequest[];
@@ -531,12 +532,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setFriendRequests((prev) => prev.filter((r) => r.id !== requestId));
   };
 
+  /** HU-19 — Elimina la amistad en ambos perfiles. */
+  const removeFriend = (friendId: string) => {
+    if (!currentUser.friendIds.includes(friendId)) return;
+
+    setUsers((prev) =>
+      prev.map((u) => {
+        if (u.id === currentUser.id) {
+          return { ...u, friendIds: u.friendIds.filter((id) => id !== friendId) };
+        }
+        if (u.id === friendId) {
+          return { ...u, friendIds: u.friendIds.filter((id) => id !== currentUser.id) };
+        }
+        return u;
+      }),
+    );
+  };
+
   return (
     <AppContext.Provider
       value={{
         users, currentUser, switchUser,
         challenges, challengeParticipations, trainings, createChallenge, joinChallenge, syncTraining, registerTraining,
-        communities, createCommunity, joinCommunity, leaveCommunity, deleteCommunity, removeMember,
+        communities, createCommunity, joinCommunity, leaveCommunity, deleteCommunity, removeMember, removeFriend,
         personalBestRecords, awardedMedals, medalConfig, assignNewMedal, getUserMedals, getUserPersonalBests,
         medalNotifications, newMedalNotifications,
         joinRequests, requestJoin,
