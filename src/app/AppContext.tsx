@@ -186,6 +186,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setCommunities((prev) =>
       prev.map((c) => {
         if (c.id !== communityId || c.memberIds.includes(currentUser.id)) return c;
+        if (c.bannedUserIds.includes(currentUser.id)) return c; // HU-16: un expulsado no puede volver a entrar
         return { ...c, members: c.members + 1, memberIds: [...c.memberIds, currentUser.id] };
       }),
     );
