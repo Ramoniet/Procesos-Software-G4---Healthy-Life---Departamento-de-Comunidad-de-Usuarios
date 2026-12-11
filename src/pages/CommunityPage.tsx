@@ -43,6 +43,7 @@ export function CommunityPage() {
   // Modales
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [showCreatePostModal, setShowCreatePostModal] = useState(false);
+  const [showOnlyFriends, setShowOnlyFriends] = useState(false);
 
   const community = communities.find((c) => c.id === id);
 
@@ -57,7 +58,18 @@ export function CommunityPage() {
 
   const adminUser = users.find((u) => u.id === community.adminId);
 
-  const communityPosts = posts.filter((post) => post.communityId === id);
+  const communityPosts = posts.filter((post) => {
+    const isCommunityPost = post.communityId === id;
+
+    const isFriendPost =
+      currentUser.friendIds.includes(post.authorId);
+
+    return (
+      isCommunityPost &&
+      (!showOnlyFriends || isFriendPost)
+    );
+  });
+
   const communityChallengeCount = challenges.filter(
     (challenge) => challenge.communityId === id,
   ).length;
@@ -139,7 +151,23 @@ export function CommunityPage() {
       {/* ── Contenido según pestaña activa ── */}
       {activeTab === 'posts' ? (
         <div className="flex flex-col gap-4">
-          <h2 className="text-lg font-semibold text-secondary">Publicaciones</h2>
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold text-secondary">
+              Publicaciones
+            </h2>
+
+            <button
+              type="button"
+              onClick={() => setShowOnlyFriends(!showOnlyFriends)}
+              className={`px-3 py-1 rounded-lg text-sm font-medium cursor-pointer ${
+                showOnlyFriends
+                  ? 'bg-primary text-white'
+                  : 'bg-gray-100 text-gray-700'
+              }`}
+            >
+              {showOnlyFriends ? 'Todas' : 'Solo amigos'}
+            </button>
+          </div>
 
           {isMember && (
             <ShareAchievementCard
