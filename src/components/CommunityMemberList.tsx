@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Community, User } from '../types/index.ts';
 import { useApp } from '../app/AppContext.tsx';
 import { KickMemberModal } from './KickMemberModal.tsx';
+import { RemoveFriendModal } from './RemoveFriendModal.tsx';
 
 type MemberRoleFilter = 'all' | 'admin' | 'member';
 
@@ -17,6 +18,7 @@ export function CommunityMemberList({ community, users }: CommunityMemberListPro
     sendFriendRequest,
     cancelFriendRequest,
     removeMember,
+    removeFriend,
   } = useApp();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -31,6 +33,14 @@ export function CommunityMemberList({ community, users }: CommunityMemberListPro
     removeMember(community.id, memberToKick.id);
     setKickedFeedback(`${memberToKick.name} ha sido expulsado de la comunidad y ya no puede participar en ella.`);
     setMemberToKick(null);
+  };
+
+  const [friendToRemove, setFriendToRemove] = useState<User | null>(null);
+
+  const handleConfirmRemoveFriend = () => {
+    if (!friendToRemove) return;
+    removeFriend(friendToRemove.id);
+    setFriendToRemove(null);
   };
 
   // Obtenemos los usuarios que pertenecen a la comunidad según memberIds
@@ -278,22 +288,31 @@ export function CommunityMemberList({ community, users }: CommunityMemberListPro
                         Tu perfil
                       </span>
                     ) : areFriends ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-green-700 bg-green-50 border border-green-200 rounded-lg">
-                        <svg
-                          className="w-3.5 h-3.5 text-green-600"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          strokeWidth={2}
+                      <div className="inline-flex items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-green-700 bg-green-50 border border-green-200 rounded-lg">
+                          <svg
+                            className="w-3.5 h-3.5 text-green-600"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="M5 13l4 4L19 7"
+                            />
+                          </svg>
+                          Amigos
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setFriendToRemove(member)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors cursor-pointer"
                         >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M5 13l4 4L19 7"
-                          />
-                        </svg>
-                        Amigos
-                      </span>
+                          Eliminar amistad
+                        </button>
+                      </div>
                     ) : sentRequest ? (
                       <div className="inline-flex items-center gap-1.5">
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg">
@@ -417,6 +436,15 @@ export function CommunityMemberList({ community, users }: CommunityMemberListPro
           communityName={community.name}
           onConfirm={handleConfirmKick}
           onCancel={() => setMemberToKick(null)}
+        />
+      )}
+
+      {/* Modal de confirmación para eliminar amistad (HU-19) */}
+      {friendToRemove && (
+        <RemoveFriendModal
+          friend={friendToRemove}
+          onConfirm={handleConfirmRemoveFriend}
+          onCancel={() => setFriendToRemove(null)}
         />
       )}
     </div>
