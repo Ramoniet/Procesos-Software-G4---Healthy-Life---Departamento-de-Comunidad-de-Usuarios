@@ -7,6 +7,7 @@ import { MedalNotificationCenter } from './components/MedalNotificationCenter.ts
 import { CommunityPage } from './pages/CommunityPage.tsx';
 import { ChallengesPage } from './pages/ChallengesPage.tsx';
 import { ProfilePage } from './pages/ProfilePage.tsx';
+import { FeedPage } from './pages/FeedPage.tsx';
 
 function App() {
   return (
@@ -19,6 +20,7 @@ function App() {
             <Route path="/" element={<CommunityList />} />
             <Route path="/comunidad/:id" element={<CommunityPage />} />
             <Route path="/retos" element={<ChallengesPage />} />
+            <Route path="/feed" element={<FeedPage />} />
             {/* HU-10 — Perfil de usuario y sus medallas */}
             <Route path="/perfil" element={<ProfilePage />} />
             <Route path="/perfil/:userId" element={<ProfilePage />} />
